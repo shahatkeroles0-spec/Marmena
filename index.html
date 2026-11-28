@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>امتحانات كنيسة مارمينا</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="wrap">
+    <header><h1>امتحانات كنيسة مارمينا</h1><p>منصة المسابقات والامتحانات</p></header>
+    <section class="panel" id="welcome">
+      <h2>دخول الامتحان</h2>
+      <label for="studentName">الاسم الثلاثي</label>
+      <input id="studentName" autocomplete="name" placeholder="اكتب اسمك الثلاثي">
+      <button id="loadExams">عرض الامتحانات المتاحة</button>
+      <p id="status" class="status" role="status"></p>
+    </section>
+    <section class="panel hidden" id="examPanel">
+      <h2 id="examTitle"></h2>
+      <form id="examForm"></form>
+      <button id="submitExam" type="button">تسليم الإجابات</button>
+    </section>
+    <section class="panel hidden" id="resultPanel">
+      <h2>تم تسجيل إجابتك</h2><p id="resultText"></p>
+    </section>
+    <footer>كنيسة الشهيد العظيم مارمينا العجايبي</footer>
+  </main>
+</body>
+</html>
