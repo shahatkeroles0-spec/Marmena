@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إدارة مواعيد الكورسات</title>
+<style>
+:root{--navy:#1a2d47;--gold:#d4af37;--bg:#f3f5f8;--ink:#1e293b;--muted:#64748b;--line:#e2e8f0;--green:#16845b;--red:#bd4545}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif}
+header{background:linear-gradient(135deg,#1a2d47,#294568);color:white;padding:24px 16px;text-align:center;border-bottom:4px solid var(--gold)}
+header h1{margin:0 0 8px;font-size:24px}header p{margin:0;color:#e5e7eb;font-size:14px}
+main{max-width:900px;margin:18px auto;padding:0 12px 40px}
+.notice{background:#fff8df;border:1px solid #ead58c;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.7;margin-bottom:14px}
+.status{font-size:13px;color:var(--muted);margin:10px 2px}.status.ok{color:var(--green)}.status.err{color:var(--red)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
+button{border:0;border-radius:10px;padding:10px 14px;font-weight:bold;font-size:14px;cursor:pointer;background:var(--navy);color:white}
+button.gold{background:var(--gold);color:#172337}button.light{background:#e8edf3;color:var(--navy)}button.danger{background:#fff0f0;color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.card{background:white;border:1px solid var(--line);border-radius:15px;padding:15px;box-shadow:0 3px 12px #0f172a0a}
+.card h2{font-size:18px;margin:0 0 10px;color:var(--navy)}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.stat{background:#f1f5f9;border-radius:9px;padding:8px 10px;font-size:13px}.stat b{color:var(--navy)}
+label{display:block;font-size:13px;color:#475569;margin:10px 0 5px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:white;font:inherit;font-size:14px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.progress{height:8px;background:#e8edf3;border-radius:10px;overflow:hidden;margin:8px 0}.progress span{display:block;height:100%;background:var(--gold)}
+.session{border-top:1px solid var(--line);padding:10px 0;font-size:13px;line-height:1.7}
+.tag{display:inline-block;border-radius:20px;padding:3px 8px;font-size:11px;background:#e9f7f0;color:#14734e}
+.tag.cancel{background:#fff0f0;color:#b43b3b}
+small{color:var(--muted)}.empty{color:var(--muted);text-align:center;padding:18px}
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:22px}
+@media(max-width:480px){header h1{font-size:21px}.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>إدارة مواعيد الكورسات</h1>
+  <p>متابعة المحاضرات المنفذة والمتبقية ومواعيد الانتهاء</p>
+</header>
+<main>
+  <div class="notice">البيانات محفوظة على Firebase وتظهر على أي جهاز يفتح الموقع. سجّل المحاضرة «تمت» بعد تنفيذها، أو «أُلغيت» لو لم تُعقد؛ ويمكنك إضافة محاضرة تعويضية.</div>
+  <div id="connection" class="status">جارٍ الاتصال بقاعدة البيانات...</div>
+  <div class="toolbar">
+    <button class="gold" id="addCourseBtn">＋ إضافة كورس</button>
+    <button class="light" id="refreshBtn">تحديث البيانات</button>
+  </div>
+  <section id="courseForm" class="card" hidden>
+    <h2 id="formTitle">إضافة كورس</h2>
+    <label>اسم الكورس</label><input id="courseName" placeholder="مثال: كتاب مقدس">
+    <label>إجمالي عدد المحاضرات المطلوبة</label><input id="courseTarget" type="number" min="1" step="1" placeholder="مثال: 12">
+    <div class="actions"><button id="saveCourseBtn">حفظ الكورس</button><button class="light" id="cancelCourseBtn">إلغاء</button></div>
+  </section>
+  <div id="courses" class="grid"></div>
+  <footer>إدارة مواعيد الكورسات</footer>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCkL2b78mH7838iRicjr6JObi-i4ZNw__g",
+  authDomain: "manager-cours.firebaseapp.com",
+  projectId: "manager-cours",
+  storageBucket: "manager-cours.firebasestorage.app",
+  messagingSenderId: "295105613705",
+  appId: "1:295105613705:web:5631ec2204c69f5d381b58",
+  measurementId: "G-51T1EF2WLN"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const dataRef = doc(db, "courseManager", "main");
+const defaultCourses = ["كتاب مقدس","عقيدة","طقس","قبطي","تاريخ كنيسة","لاهوت مقارن","باترولوجي"];
+let data = {courses:[]};
+let editingId = null;
+let ready = false;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random().toString(16).slice(2));
+const setStatus = (msg, cls="") => { $("connection").textContent=msg; $("connection").className="status "+cls; };
+
+function dateText(v){ if(!v)return "—"; const d=new Date(v+"T00:00:00"); return d.toLocaleDateString("ar-EG",{year:"numeric",month:"short",day:"numeric"}); }
+function addDays(date, n){const d=new Date(date);d.setDate(d.getDate()+n);return d;}
+function nextClassDate(from, skip=0){
+  let d=new Date(from); d.setHours(0,0,0,0); let found=0;
+  for(let i=0;i<370;i++){ if(d.getDay()===4 || d.getDay()===5){ if(found===skip)return d; found++; } d=addDays(d,1); }
+  return null;
+}
+function iso(d){return d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}` : "";}
+function courseStats(c){
+  const done=(c.sessions||[]).filter(s=>s.status==="done").length;
+  const target=Number(c.target)||0;
+  const remaining=Math.max(0,target-done);
+  const cancelled=(c.sessions||[]).filter(s=>s.status==="cancelled").length;
+  const upcoming=remaining ? nextClassDate(addDays(new Date(),1),remaining-1) : null;
+  return {done,target,remaining,cancelled,upcoming};
+}
+function render(){
+  const host=$("courses");
+  if(!data.courses.length){host.innerHTML='<div class="card empty">لا توجد كورسات بعد. اضغط «إضافة كورس» للبدء.</div>';return;}
+  host.innerHTML=data.courses.map(c=>{
+    const st=courseStats(c), pct=st.target?Math.min(100,st.done/st.target*100):0;
+    const sessions=[...(c.sessions||[])].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+    return `<article class="card">
+      <h2>${esc(c.name)}</h2>
+      <div class="stats"><span class="stat">المنفذ: <b>${st.done}</b></span><span class="stat">المتبقي: <b>${st.remaining}</b></span><span class="stat">الملغي: <b>${st.cancelled}</b></span></div>
+      <div class="progress"><span style="width:${pct}%"></span></div>
+      <small>المستهدف: ${st.target} محاضرة — ${Math.round(pct)}% إنجاز</small>
+      <p><small>موعد الانتهاء المتوقع: <b>${st.remaining ? dateText(iso(st.upcoming)) : "اكتمل الكورس"}</b></small></p>
+      <div class="actions"><button class="gold" data-action="session" data-id="${c.id}">＋ تسجيل محاضرة</button><button class="light" data-action="edit" data-id="${c.id}">تعديل العدد/الاسم</button></div>
+      <div id="sessionForm-${c.id}" hidden>
+        <label>تاريخ المحاضرة</label><input type="date" id="date-${c.id}" value="${iso(new Date())}">
+        <label>حالة المحاضرة</label><select id="status-${c.id}"><option value="done">تمت</option><option value="cancelled">أُلغيت</option></select>
+        <label>ملاحظات (اختياري)</label><input id="note-${c.id}" placeholder="مثال: محاضرة تعويضية أو سبب الإلغاء">
+        <div class="actions"><button data-action="saveSession" data-id="${c.id}">حفظ المحاضرة</button><button class="light" data-action="hideSession" data-id="${c.id}">إلغاء</button></div>
+      </div>
+      <div class="actions"><button class="danger" data-action="deleteCourse" data-id="${c.id}">حذف الكورس</button></div>
+      <h3 style="font-size:15px;margin:16px 0 4px">سجل المحاضرات</h3>
+      ${sessions.length ? sessions.map(s=>`<div class="session"><span class="tag ${s.status==="cancelled"?"cancel":""}">${s.status==="done"?"تمت":"أُلغيت"}</span> <b>${dateText(s.date)}</b>${s.note?`<br>${esc(s.note)}`:""}<div><button class="danger" data-action="deleteSession" data-id="${c.id}" data-session="${s.id}" style="padding:5px 9px;margin-top:5px;font-size:12px">حذف السجل</button></div></div>`).join(""):'<small>لم يتم تسجيل محاضرات حتى الآن.</small>'}
+    </article>`;
+  }).join("");
+}
+async function save(){
+  if(!ready)return;
+  setStatus("جارٍ حفظ البيانات...");
+  try{await setDoc(dataRef,data);setStatus("تم حفظ البيانات بنجاح وتتم مزامنتها بين الأجهزة","ok");}
+  catch(e){console.error(e);setStatus("تعذر الحفظ: "+(e.code||e.message)+" — راجع قواعد Firestore","err");}
+}
+function openForm(c=null){
+  editingId=c?.id||null;$("formTitle").textContent=c?"تعديل الكورس":"إضافة كورس";
+  $("courseName").value=c?.name||"";$("courseTarget").value=c?.target??"";
+  $("courseForm").hidden=false;$("courseName").focus();
+}
+$("addCourseBtn").onclick=()=>openForm();
+$("cancelCourseBtn").onclick=()=>{$("courseForm").hidden=true;editingId=null;};
+$("saveCourseBtn").onclick=async()=>{
+  const name=$("courseName").value.trim(), target=Number($("courseTarget").value);
+  if(!name||!Number.isInteger(target)||target<1){alert("اكتب اسم الكورس وعدد المحاضرات رقمًا صحيحًا أكبر من صفر.");return;}
+  if(editingId){const c=data.courses.find(x=>x.id===editingId);if(c){c.name=name;c.target=target;}}
+  else data.courses.push({id:uid(),name,target,sessions:[]});
+  $("courseForm").hidden=true;editingId=null;render();await save();
+};
+$("refreshBtn").onclick=async()=>{try{const snap=await getDoc(dataRef);if(snap.exists())data=snap.data();render();setStatus("تم تحديث البيانات","ok");}catch(e){setStatus("فشل التحديث: "+e.message,"err");}};
+$("courses").addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-action]");if(!b)return;
+  const c=data.courses.find(x=>x.id===b.dataset.id);if(!c)return;
+  const action=b.dataset.action;
+  if(action==="session"){$("sessionForm-"+c.id).hidden=false;return;}
+  if(action==="hideSession"){$("sessionForm-"+c.id).hidden=true;return;}
+  if(action==="edit"){openForm(c);return;}
+  if(action==="saveSession"){
+    const date=$("date-"+c.id).value,status=$("status-"+c.id).value,note=$("note-"+c.id).value.trim();
+    if(!date){alert("اختار تاريخ المحاضرة.");return;}
+    c.sessions=c.sessions||[];c.sessions.push({id:uid(),date,status,note});
+    render();await save();return;
+  }
+  if(action==="deleteSession"){
+    if(!confirm("هل تريد حذف سجل هذه المحاضرة؟"))return;
+    c.sessions=(c.sessions||[]).filter(s=>s.id!==b.dataset.session);render();await save();return;
+  }
+  if(action==="deleteCourse"){
+    if(!confirm("حذف الكورس وكل سجلات محاضراته؟ لا يمكن التراجع عن الحذف."))return;
+    data.courses=data.courses.filter(x=>x.id!==c.id);render();await save();
+  }
+});
+
+onSnapshot(dataRef, snap=>{
+  if(snap.exists()){data=snap.data();if(!Array.isArray(data.courses))data.courses=[];}
+  else if(!ready){data={courses:defaultCourses.map(name=>({id:uid(),name,target:0,sessions:[]}))};}
+  ready=true;render();
+  setStatus(snap.exists()?"متصل — البيانات متزامنة":"متصل — أضف الكورسات وحدد عدد المحاضرات","ok");
+}, err=>{console.error(err);setStatus("تعذر الاتصال بقاعدة البيانات: "+(err.code||err.message),"err");});
+</script>
+</body>
+</html>
